@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>컨테이너 적재 시뮬레이터</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- 헤더 -->
+<header id="app-header">
+  <div class="logo">
+    <span>📦</span>
+    <span class="title">컨테이너 적재 시뮬레이터</span>
+  </div>
+  <div class="mode-toggle">
+    <span style="font-size:11px; opacity:0.7;">보기 모드:</span>
+    <button class="mode-btn active" id="btn-mode-internal" onclick="setMode('internal')">내부용</button>
+    <button class="mode-btn" id="btn-mode-customer" onclick="setMode('customer')">고객 제안용</button>
+  </div>
+</header>
+
+<!-- 탭 네비게이션 -->
+<nav id="tab-nav">
+  <button class="tab-btn active" onclick="switchTab('upload')">
+    📂 품목 입력
+  </button>
+  <button class="tab-btn" onclick="switchTab('plan')" id="tab-plan">
+    📊 플랜 비교
+    <span class="tab-badge hidden" id="plan-count-badge">0</span>
+  </button>
+  <button class="tab-btn" onclick="switchTab('viewer')" id="tab-viewer">
+    🧊 3D 시각화
+  </button>
+  <button class="tab-btn" onclick="switchTab('cost')">
+    💰 비용 계산
+  </button>
+  <button class="tab-btn" onclick="switchTab('report')">
+    📄 리포트
+  </button>
+  <button class="tab-btn" onclick="switchTab('history')">
+    🕐 이력
+  </button>
+</nav>
+
+<!-- 메인 콘텐츠 -->
+<main id="main-content">
+
+  <!-- ══════════════════════════════════════ -->
+  <!-- 탭 1: 품목 입력 -->
+  <!-- ══════════════════════════════════════ -->
+  <div id="tab-upload" class="tab-panel active">
+
+    <!-- 업로드 카드 -->
+    <div class="card">
+      <div class="card-title">📂 품목 데이터 입력</div>
+
+      <div id="drop-zone" onclick="document.getElementById('file-input').click()"
+           ondrop="handleDrop(event)" ondragover="handleDragOver(event)" ondragleave="handleDragLeave(event)">
+        <div class="upload-icon">📁</div>
+        <h3>엑셀 파일을 드래그하거나 클릭하여 업로드</h3>
+        <p style="margin-top:8px;">지원 형식: .xlsx, .xls | 최대 10MB</p>
+        <p style="margin-top:4px; font-size:12px; color:#aaa;">5행부터 품목 데이터 입력 (1~4행은 설명)</p>
+      </div>
+      <input type="file" id="file-input" accept=".xlsx,.xls" style="display:none" onchange="handleFileSelect(event)">
+
+      <div style="display:flex; gap:10px; margin-top:14px; flex-wrap:wrap;">
+        <button class="btn btn-outline btn-sm" onclick="downloadTemplate()">
+          📥 템플릿 다운로드
+        </button>
+        <button class="btn btn-outline btn-sm" onclick="loadSampleData()">
+          🔧 샘플 데이터 로드
+        </button>
+      </div>
+    </div>
+
+    <!-- 작성자 정보 (선택) -->
+    <div class="card" id="meta-card" style="display:none;">
+      <div class="card-title">👤 작성자 정보 <span style="font-size:11px; font-weight:400; color:#888;">(선택 입력 - 리포트 저장 시 사용)</span></div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label class="form-label">작성자명</label>
+          <input type="text" class="form-control" id="input-author" placeholder="홍길동">
+        </div>
+        <div class="form-group">
+          <label class="form-label">부서</label>
+          <input type="text" class="form-control" id="input-dept" placeholder="물류팀">
+        </div>
+        <div class="form-group">
+          <label class="form-label">프로젝트명</label>
+          <input type="text" class="form-control" id="input-project" placeholder="2024 Q1 수출">
+        </div>
+        <div class="form-group">
+          <label class="form-label">고객사명</label>
+          <input type="text" class="form-control" id="input-customer" placeholder="(주)ABC">
+        </div>
+      </div>
+    </div>
+
+    <!-- 업로드 결과: 요약 통계 -->
+    <div id="upload-result" class="hidden">
+      <div class="card">
+        <div class="card-title">📦 품목 요약</div>
+        <div class="stat-grid" id="summary-stats"></div>
+        <div id="summary-warnings"></div>
+      </div>
+
+      <!-- 품목 테이블 -->
+      <div class="card">
+        <div class="card-title">📋 품목 목록</div>
+        <div style="overflow-x:auto;">
+          <table class="data-table" id="items-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>품목명</th>
+                <th>가로(mm)</th>
+                <th>세로(mm)</th>
+                <th>높이(mm)</th>
+                <th>수량</th>
+                <th>단중(kg)</th>
+                <th>총중량(kg)</th>
+                <th>CBM/개</th>
+                <th>특이사항</th>
+              </tr>
+            </thead>
+            <tbody id="items-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 시뮬레이션 실행 -->
+      <div class="card">
+        <div class="card-title">🚀 시뮬레이션 실행</div>
+        <p style="color:#666; font-size:13px; margin-bottom:14px;">
+          품목 데이터를 기반으로 최적 컨테이너 타입/대수를 자동 추천합니다. (20ft / 40ft / 40HC 전체 비교)
+        </p>
+        <button class="btn btn-primary" onclick="runSimulation()" id="btn-run">
+          📊 시뮬레이션 실행
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════ -->
+  <!-- 탭 2: 플랜 비교 -->
+  <!-- ══════════════════════════════════════ -->
+  <div id="tab-plan" class="tab-panel">
+    <div id="plan-empty" class="card text-center" style="padding:40px;">
+      <div style="font-size:48px; margin-bottom:12px;">📊</div>
+      <h3 style="color:#888;">아직 시뮬레이션 결과가 없습니다</h3>
+      <p style="color:#aaa; margin-top:6px; font-size:13px;">품목 입력 탭에서 파일을 업로드하고 시뮬레이션을 실행하세요.</p>
+    </div>
+
+    <div id="plan-result" class="hidden">
+      <!-- Top 3 플랜 카드 -->
+      <div class="card">
+        <div class="card-title">🏆 추천 플랜 비교 (상위 3개)</div>
+        <div class="plan-cards" id="plan-cards-container"></div>
+      </div>
+
+      <!-- 상세 비교표 -->
+      <div class="card">
+        <div class="card-title">📊 상세 비교표</div>
+        <div style="overflow-x:auto;">
+          <table class="data-table" id="plan-compare-table">
+            <thead>
+              <tr>
+                <th>순위</th>
+                <th>컨테이너</th>
+                <th>대수</th>
+                <th>적재율</th>
+                <th>바닥커버</th>
+                <th>지지율</th>
+                <th>완적률</th>
+                <th>전반부중량</th>
+                <th>점수</th>
+              </tr>
+            </thead>
+            <tbody id="plan-compare-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 선택된 플랜 상세 -->
+      <div class="card" id="selected-plan-detail">
+        <div class="card-title">🔍 선택 플랜 상세 정보</div>
+        <div id="selected-plan-content"></div>
+      </div>
+
+      <!-- 설명 섹션 -->
+      <div class="card" id="explanation-card">
+        <div class="card-title">💡 적재 계획 설명</div>
+        <div id="explanation-content"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════ -->
+  <!-- 탭 3: 3D 시각화 -->
+  <!-- ══════════════════════════════════════ -->
+  <div id="tab-viewer" class="tab-panel">
+    <div id="viewer-empty" class="card text-center" style="padding:40px;">
+      <div style="font-size:48px; margin-bottom:12px;">🧊</div>
+      <h3 style="color:#888;">시뮬레이션 결과가 없습니다</h3>
+      <p style="color:#aaa; margin-top:6px; font-size:13px;">플랜 비교 탭에서 플랜을 선택하면 3D 시각화가 표시됩니다.</p>
+    </div>
+
+    <div id="viewer-main" class="hidden">
+      <!-- 컨테이너/뷰 선택 -->
+      <div class="card" style="padding:12px 20px;">
+        <div id="container-selector">
+          <label style="font-size:12px; font-weight:600; color:#666;">컨테이너 선택:</label>
+          <div id="container-btn-group" style="display:flex; gap:6px;"></div>
+          <div style="margin-left:auto; display:flex; gap:8px; flex-wrap:wrap;">
+            <select class="form-control" id="view-mode-select" style="width:140px;" onchange="changeViewMode(this.value)">
+              <option value="normal">일반 뷰</option>
+              <option value="heatmap">중량 히트맵</option>
+              <option value="cog">무게중심 표시</option>
+            </select>
+            <button class="btn btn-outline btn-sm" onclick="resetCamera()">🔄 카메라 초기화</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Three.js 캔버스 -->
+      <div id="viewer-container" style="height:560px;">
+        <canvas id="three-canvas"></canvas>
+
+        <!-- 컨트롤 안내 -->
+        <div id="viewer-controls">
+          <div style="background:rgba(0,0,0,0.6); color:rgba(255,255,255,0.8); padding:8px 12px; border-radius:6px; font-size:11px;">
+            <div>🖱️ 좌클릭+드래그: 회전</div>
+            <div>🖱️ 우클릭+드래그: 이동</div>
+            <div>🖱️ 스크롤: 줌</div>
+            <div>📦 hover: 품목 정보</div>
+          </div>
+        </div>
+
+        <!-- hover 정보 -->
+        <div id="viewer-info">
+          <div id="hover-sku" style="font-weight:700; margin-bottom:4px;"></div>
+          <div id="hover-dims"></div>
+          <div id="hover-weight"></div>
+          <div id="hover-pos"></div>
+          <div id="hover-order"></div>
+        </div>
+
+        <!-- 안정성 배지 -->
+        <div id="viewer-overlay">
+          <div id="stability-badge-container"></div>
+        </div>
+
+        <!-- 재생 컨트롤 -->
+        <div id="playback-controls">
+          <button class="viewer-btn" onclick="playbackPrev()">⏮</button>
+          <button class="viewer-btn" id="btn-play" onclick="togglePlayback()">▶ 재생</button>
+          <button class="viewer-btn" onclick="playbackNext()">⏭</button>
+          <span style="color:rgba(255,255,255,0.7); font-size:11px;" id="playback-step-label">0 / 0</span>
+        </div>
+
+        <!-- 재생 진행바 -->
+        <div id="playback-bar"><div id="playback-progress"></div></div>
+      </div>
+
+      <!-- 범례 -->
+      <div class="card" style="margin-top:12px; padding:12px 16px;">
+        <div style="display:flex; gap:16px; flex-wrap:wrap; font-size:12px; align-items:center;">
+          <span style="font-weight:600; color:#555;">범례:</span>
+          <span>⬜ 일반 화물</span>
+          <span style="color:#7c3aed;">■ 중량물(&gt;25kg)</span>
+          <span style="color:#dc2626;">■ 장축품(&gt;1700mm)</span>
+          <span style="color:rgba(150,150,220,0.5);">□ 덩니지(dunnage)</span>
+          <span style="color:#f59e0b;">● 무게중심(CoG)</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════ -->
+  <!-- 탭 4: 비용 계산 -->
+  <!-- ══════════════════════════════════════ -->
+  <div id="tab-cost" class="tab-panel">
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
+
+      <!-- 입력 폼 -->
+      <div>
+        <div class="card">
+          <div class="card-title">💰 운임 입력</div>
+
+          <div class="cost-section">
+            <h3>기본 운임</h3>
+            <div class="form-group">
+              <label class="form-label">컨테이너당 기본 운임 (USD)</label>
+              <input type="number" class="form-control" id="c-freight" placeholder="1500" min="0" step="10">
+            </div>
+            <div class="form-grid">
+              <div class="form-group">
+                <label class="form-label">BAF 비율 (%)</label>
+                <input type="number" class="form-control" id="c-baf" placeholder="15" min="0" step="0.1">
+              </div>
+              <div class="form-group">
+                <label class="form-label">CAF 비율 (%)</label>
+                <input type="number" class="form-control" id="c-caf" placeholder="5" min="0" step="0.1">
+              </div>
+            </div>
+          </div>
+
+          <div class="cost-section">
+            <h3>부대 비용</h3>
+            <div class="form-grid">
+              <div class="form-group">
+                <label class="form-label">THC (USD)</label>
+                <input type="number" class="form-control" id="c-thc" placeholder="300" min="0">
+              </div>
+              <div class="form-group">
+                <label class="form-label">문서비 (USD)</label>
+                <input type="number" class="form-control" id="c-docfee" placeholder="50" min="0">
+              </div>
+              <div class="form-group">
+                <label class="form-label">내륙운송비 (USD)</label>
+                <input type="number" class="form-control" id="c-inland" placeholder="200" min="0">
+              </div>
+              <div class="form-group">
+                <label class="form-label">보험료 비율 (화물가치 대비 %)</label>
+                <input type="number" class="form-control" id="c-insurance" placeholder="0.4" min="0" step="0.01">
+              </div>
+            </div>
+            <div class="form-group">
+              <label class="form-label">화물 가치 (USD)</label>
+              <input type="number" class="form-control" id="c-cargo-value" placeholder="50000" min="0">
+            </div>
+          </div>
+
+          <div class="cost-section">
+            <h3>리스크 비용</h3>
+            <div class="form-group">
+              <label class="form-label">리스크 비용 비율 (%)</label>
+              <input type="number" class="form-control" id="c-risk" placeholder="5" min="0" step="0.1">
+              <div style="font-size:11px; color:#888; margin-top:4px;">해상 운임 변동, 지연, 분쟁 등 리스크 반영</div>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">통화</label>
+            <select class="form-control" id="c-currency">
+              <option value="USD">USD (미국 달러)</option>
+              <option value="KRW">KRW (한국 원)</option>
+              <option value="EUR">EUR (유로)</option>
+            </select>
+          </div>
+
+          <button class="btn btn-primary w-full" onclick="calculateCost()" style="margin-top:8px;">
+            💰 비용 계산
+          </button>
+        </div>
+      </div>
+
+      <!-- 결과 -->
+      <div>
+        <div class="card">
+          <div class="card-title">📊 비용 계산 결과</div>
+          <div id="cost-result-area">
+            <div class="text-center" style="padding:30px; color:#aaa;">
+              <div style="font-size:36px; margin-bottom:8px;">💰</div>
+              <div>좌측에서 운임을 입력하고 계산 버튼을 누르세요.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" id="negotiation-card" style="display:none;">
+          <div class="card-title">💡 협상 포인트</div>
+          <div id="negotiation-content"></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════ -->
+  <!-- 탭 5: 리포트 -->
+  <!-- ══════════════════════════════════════ -->
+  <div id="tab-report" class="tab-panel">
+    <div class="card">
+      <div class="card-title">📄 리포트 생성</div>
+
+      <div class="form-grid" style="margin-bottom:16px;">
+        <div class="form-group">
+          <label class="form-label">리포트 모드</label>
+          <select class="form-control" id="report-mode-select">
+            <option value="internal">내부용 (상세 수치 포함)</option>
+            <option value="customer">고객 제안용 (요약 중심)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">대상 플랜</label>
+          <select class="form-control" id="report-plan-select">
+            <option value="0">추천 플랜 (1위)</option>
+            <option value="1">비용 절감형 (2위)</option>
+            <option value="2">안정성 우선형 (3위)</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <button class="btn btn-primary" onclick="previewReport()">👁️ 미리보기</button>
+        <button class="btn btn-success" onclick="saveReport()">💾 저장</button>
+        <button class="btn btn-outline" onclick="printReport()">🖨️ 인쇄</button>
+      </div>
+    </div>
+
+    <!-- 리포트 미리보기 -->
+    <div class="card" id="report-preview-card" style="padding:0; overflow:hidden;">
+      <div id="report-frame-container" style="min-height:600px; background:#f5f5f5;">
+        <div class="text-center" style="padding:60px; color:#aaa;">
+          <div style="font-size:48px; margin-bottom:12px;">📄</div>
+          <div>미리보기 버튼을 눌러 리포트를 생성하세요.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════════════════════════════════ -->
+  <!-- 탭 6: 이력 -->
+  <!-- ══════════════════════════════════════ -->
+  <div id="tab-history" class="tab-panel">
+    <div class="card">
+      <div class="card-title" style="justify-content:space-between;">
+        <span>🕐 실행 이력</span>
+        <button class="btn btn-outline btn-sm" onclick="loadHistory()">🔄 새로고침</button>
+      </div>
+      <div id="history-list">
+        <div class="text-center" style="padding:20px; color:#aaa;">이력을 불러오는 중...</div>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<!-- 로딩 오버레이 -->
+<div class="loading-overlay" id="loading-overlay">
+  <div class="loading-box">
+    <div class="spinner"></div>
+    <div style="font-weight:600; color:#333;" id="loading-text">시뮬레이션 실행 중...</div>
+    <div style="font-size:12px; color:#888; margin-top:6px;">잠시만 기다려주세요</div>
+  </div>
+</div>
+
+<!-- 스크립트 -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="render.js"></script>
+<script src="charts.js"></script>
+<script src="ui.js"></script>
+<script src="app.js"></script>
+
+</body>
+</html>
