@@ -39,12 +39,23 @@ function parseExcel(filePath) {
   console.log(`[PARSER] 시트 읽기 완료: 시트명="${sheetName}", 전체 ${rows.length}행`);
   console.log(`[PARSER] 5행(index4) 샘플: ${JSON.stringify(rows[4])}`);
 
+  // ── 헤더행 자동 감지 (구버전 템플릿 호환) ──────────────────
+  // row 5(index 4)의 B열(가로)이 숫자가 아니면 → 컬럼 헤더로 판단하고 한 행 건너뜀
+  let startIdx = 4;
+  if (rows.length > 4) {
+    const r5 = rows[4];
+    if (r5 && isNaN(parseNum(r5[1])) && String(r5[0] || '').trim() !== '') {
+      console.log(`[PARSER] 5행이 컬럼 헤더로 감지됨 (B열="${r5[1]}" 비숫자) → 6행부터 읽기`);
+      startIdx = 5;
+    }
+  }
+
   const items = [];
   const errors = [];
   const warnings = [];
   let sampleLogged = 0;
 
-  for (let i = 4; i < rows.length; i++) {
+  for (let i = startIdx; i < rows.length; i++) {
     const row = rows[i];
     const rowNum = i + 1;
 
