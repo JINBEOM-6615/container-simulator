@@ -90,29 +90,62 @@ async function uploadFile(file) {
   if (project) formData.append('project', project);
   if (customer) formData.append('customer', customer);
 
+  // 에러 영역 초기화
+  const errArea = document.getElementById('upload-error-area');
+  if (errArea) errArea.innerHTML = '';
+
+  console.log('[APP] 업로드 시작:', file.name, file.size, 'bytes');
   UI.showLoading('엑셀 파일 분석 중...');
+
   try {
     const res = await fetch(`${API}/upload`, { method: 'POST', body: formData });
-    const data = await res.json();
+    let data;
+    try {
+      data = await res.json();
+    } catch (jsonErr) {
+      throw new Error(`서버 응답 파싱 실패: ${jsonErr.message}`);
+    }
 
-    if (!res.ok) throw new Error(data.error || '업로드 실패');
+    console.log('[APP] 서버 응답:', res.status, data);
 
+    if (!res.ok) {
+      // 단계별 실패 메시지 표시
+      const stage = data.stage || '알 수 없는';
+      const details = Array.isArray(data.details) ? data.details : [];
+      const errMsg = `[${stage} 단계 실패] ${data.error || '업로드 실패'}`;
+      console.error('[APP] 업로드 오류:', errMsg, details);
+
+      if (errArea) {
+        errArea.innerHTML = `
+          <div class="alert alert-danger" style="margin-top:12px;">
+            <strong>❌ 업로드 실패 — ${stage} 단계</strong><br>
+            <span>${data.error || '알 수 없는 오류'}</span>
+            ${details.length > 0 ? `<pre style="margin-top:8px; font-size:11px; white-space:pre-wrap; background:rgba(0,0,0,0.05); padding:8px; border-radius:4px;">${details.join('\n')}</pre>` : ''}
+          </div>`;
+      }
+      throw new Error(errMsg);
+    }
+
+    // 성공 처리
+    console.log('[APP] 파싱 성공:', data.items.length, '종 품목');
     AppState.runId = data.runId;
     AppState.items = data.items;
 
-    // UI 업데이트
     document.getElementById('upload-result').classList.remove('hidden');
     document.getElementById('meta-card').style.display = '';
     UI.renderSummaryStats(data.summary);
     UI.renderItemsTable(data.items);
 
-    if (data.warnings && data.warnings.length > 0) {
-      const warnEl = document.getElementById('summary-warnings');
-      warnEl.innerHTML = data.warnings.map(w => `<div class="alert alert-warning">${w}</div>`).join('');
+    const warnEl = document.getElementById('summary-warnings');
+    if (warnEl) {
+      warnEl.innerHTML = (data.warnings && data.warnings.length > 0)
+        ? data.warnings.map(w => `<div class="alert alert-warning">⚠️ ${w}</div>`).join('')
+        : '';
     }
 
-    UI.showAlert(`${data.items.length}종 품목 로드 완료 (총 ${data.summary.totalQty}개, ${data.summary.totalCBM} CBM)`, 'success');
+    UI.showAlert(`✅ ${data.items.length}종 품목 로드 완료 (총 ${data.summary.totalQty}개, ${data.summary.totalCBM} CBM, ${data.summary.totalWeight} kg)`, 'success');
   } catch (err) {
+    console.error('[APP] uploadFile 예외:', err);
     UI.showAlert(err.message, 'danger');
   } finally {
     UI.hideLoading();
