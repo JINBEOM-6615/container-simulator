@@ -53,6 +53,9 @@ function switchTab(tabName) {
 
   // 이력 탭 진입 시 새로고침
   if (tabName === 'history') loadHistory();
+
+  // 탭 전환 시 맨 위로 스크롤
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 // ── 파일 처리 ─────────────────────────────────────────
