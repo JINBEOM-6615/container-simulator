@@ -1,6 +1,6 @@
-// 메인 앱 로직 v3
+// 메인 앱 로직 v5
 'use strict';
-console.log('[APP] app.js v3 로드됨');
+console.log('[APP] app.js v5 로드됨');
 
 // ── 앱 상태 ───────────────────────────────────────────
 const AppState = {
@@ -19,6 +19,7 @@ const API = '/api';
 // ── 초기화 ────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
   loadHistory();
+  restoreSessionData();
 });
 
 // ── 모드 전환 ─────────────────────────────────────────
@@ -56,6 +57,38 @@ function switchTab(tabName) {
 
   // 탭 전환 시 맨 위로 스크롤
   window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// ── 세션 데이터 복원 ───────────────────────────────────
+function restoreSessionData() {
+  try {
+    const savedPlans = sessionStorage.getItem('sim_topPlans');
+    const savedItems = sessionStorage.getItem('sim_items');
+    if (!savedPlans || !savedItems) return;
+
+    const topPlans = JSON.parse(savedPlans);
+    const items = JSON.parse(savedItems);
+    if (!topPlans || topPlans.length === 0) return;
+
+    AppState.topPlans = topPlans;
+    AppState.items = items;
+
+    // 품목 탭 복원
+    document.getElementById('upload-result').classList.remove('hidden');
+    document.getElementById('meta-card').style.display = '';
+    UI.renderItemsTable(items);
+
+    // 플랜 비교 복원
+    renderPlanResults({ topPlans });
+
+    // 배지 업데이트
+    const badge = document.getElementById('plan-count-badge');
+    if (badge) { badge.textContent = topPlans.length; badge.classList.remove('hidden'); }
+
+    console.log('[RESTORE] 이전 시뮬레이션 결과 복원:', topPlans.length, '개 플랜');
+  } catch (e) {
+    console.warn('[RESTORE] 복원 실패:', e);
+  }
 }
 
 // ── 파일 처리 ─────────────────────────────────────────
@@ -216,16 +249,23 @@ async function runSimulation() {
     AppState.topPlans = data.topPlans;
     console.log('[SIM] 시뮬레이션 응답:', data.topPlans?.length, '개 플랜');
 
-    // 플랜 탭으로 이동
-    renderPlanResults(data);
+    // sessionStorage에 결과 저장 (서버 재시작 후 복원용)
+    try {
+      sessionStorage.setItem('sim_topPlans', JSON.stringify(data.topPlans));
+      sessionStorage.setItem('sim_items', JSON.stringify(AppState.items));
+    } catch (e) { /* 용량 초과 무시 */ }
+
+    // 플랜 탭으로 먼저 이동한 후 렌더링 (탭이 보이는 상태에서 렌더링)
     switchTab('plan');
+    renderPlanResults(data);
 
     // 배지 업데이트
     const badge = document.getElementById('plan-count-badge');
-    if (badge) { badge.textContent = data.topPlans.length; badge.classList.remove('hidden'); }
+    if (badge) { badge.textContent = data.topPlans?.length || 0; badge.classList.remove('hidden'); }
 
-    UI.showAlert(`시뮬레이션 완료! 상위 ${data.topPlans.length}개 플랜 생성됨`, 'success');
+    UI.showAlert(`시뮬레이션 완료! 상위 ${data.topPlans?.length || 0}개 플랜 생성됨`, 'success');
   } catch (err) {
+    console.error('[SIM] 시뮬레이션 오류:', err);
     UI.showAlert(err.message, 'danger');
   } finally {
     UI.hideLoading();
@@ -235,7 +275,8 @@ async function runSimulation() {
 
 // ── 플랜 결과 렌더링 ──────────────────────────────────
 function renderPlanResults(data) {
-  console.log('[PLAN] renderPlanResults 호출, topPlans:', data.topPlans?.length);
+  const topPlans = data.topPlans;
+  console.log('[PLAN] renderPlanResults 호출, topPlans:', topPlans?.length);
 
   const emptyEl = document.getElementById('plan-empty');
   const resultEl = document.getElementById('plan-result');
@@ -245,14 +286,26 @@ function renderPlanResults(data) {
     return;
   }
 
+  if (!topPlans || topPlans.length === 0) {
+    console.warn('[PLAN] topPlans가 비어있음');
+    return;
+  }
+
+  // 인라인 스타일로 강제 표시 (CSS 클래스 문제 우회)
+  emptyEl.style.display = 'none';
   emptyEl.classList.add('hidden');
+  resultEl.style.display = 'block';
   resultEl.classList.remove('hidden');
 
-  try { UI.renderPlanCards(data.topPlans, selectPlan); } catch(e) { console.error('[PLAN] renderPlanCards 오류:', e); }
-  try { UI.renderPlanCompareTable(data.topPlans); } catch(e) { console.error('[PLAN] renderPlanCompareTable 오류:', e); }
+  try { UI.renderPlanCards(topPlans, selectPlan); } catch(e) { console.error('[PLAN] renderPlanCards 오류:', e); }
+  try { UI.renderPlanCompareTable(topPlans); } catch(e) { console.error('[PLAN] renderPlanCompareTable 오류:', e); }
   try { selectPlan(0); } catch(e) { console.error('[PLAN] selectPlan 오류:', e); }
 
-  console.log('[PLAN] 렌더링 완료, plan-result hidden:', resultEl.classList.contains('hidden'));
+  // 배지 업데이트
+  const badge = document.getElementById('plan-count-badge');
+  if (badge) { badge.textContent = topPlans.length; badge.classList.remove('hidden'); }
+
+  console.log('[PLAN] 렌더링 완료. plan-result display:', resultEl.style.display);
 }
 
 // ── 플랜 선택 ─────────────────────────────────────────

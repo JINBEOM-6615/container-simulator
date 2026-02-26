@@ -44,6 +44,15 @@ const Renderer3D = (() => {
       return;
     }
 
+    // THREE 로드 확인
+    if (typeof THREE === 'undefined') {
+      console.error('[Renderer3D] Three.js가 로드되지 않았습니다. CDN 차단 여부를 확인하세요.');
+      return;
+    }
+
+    // 카메라 타겟 초기화 (THREE 로드 후)
+    if (!target) target = new THREE.Vector3(3000, 1200, 6000);
+
     // 씬
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0x0a0a1a);
@@ -108,7 +117,7 @@ const Renderer3D = (() => {
   let isDragging = false, isRightDragging = false;
   let lastMouse = { x: 0, y: 0 };
   let spherical = { theta: Math.PI / 4, phi: Math.PI / 3, radius: 15000 };
-  let target = new THREE.Vector3(3000, 1200, 6000);
+  let target = null; // init() 내부에서 THREE 로드 후 초기화
 
   function setupOrbitControls(canvas) {
     canvas.addEventListener('mousedown', e => {
