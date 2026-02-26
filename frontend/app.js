@@ -1,5 +1,6 @@
-// 메인 앱 로직
+// 메인 앱 로직 v3
 'use strict';
+console.log('[APP] app.js v3 로드됨');
 
 // ── 앱 상태 ───────────────────────────────────────────
 const AppState = {
@@ -39,7 +40,7 @@ function switchTab(tabName) {
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
 
-  const panel = document.getElementById(`tab-${tabName}`);
+  const panel = document.querySelector(`.tab-panel#tab-${tabName}`);
   if (panel) panel.classList.add('active');
 
   const btn = Array.from(document.querySelectorAll('.tab-btn')).find(b => b.onclick?.toString().includes(tabName));
@@ -210,6 +211,7 @@ async function runSimulation() {
     if (!res.ok) throw new Error(data.error || '시뮬레이션 실패');
 
     AppState.topPlans = data.topPlans;
+    console.log('[SIM] 시뮬레이션 응답:', data.topPlans?.length, '개 플랜');
 
     // 플랜 탭으로 이동
     renderPlanResults(data);
@@ -230,12 +232,24 @@ async function runSimulation() {
 
 // ── 플랜 결과 렌더링 ──────────────────────────────────
 function renderPlanResults(data) {
-  document.getElementById('plan-empty').classList.add('hidden');
-  document.getElementById('plan-result').classList.remove('hidden');
+  console.log('[PLAN] renderPlanResults 호출, topPlans:', data.topPlans?.length);
 
-  UI.renderPlanCards(data.topPlans, selectPlan);
-  UI.renderPlanCompareTable(data.topPlans);
-  selectPlan(0);
+  const emptyEl = document.getElementById('plan-empty');
+  const resultEl = document.getElementById('plan-result');
+
+  if (!emptyEl || !resultEl) {
+    console.error('[PLAN] plan-empty 또는 plan-result 요소를 찾을 수 없음');
+    return;
+  }
+
+  emptyEl.classList.add('hidden');
+  resultEl.classList.remove('hidden');
+
+  try { UI.renderPlanCards(data.topPlans, selectPlan); } catch(e) { console.error('[PLAN] renderPlanCards 오류:', e); }
+  try { UI.renderPlanCompareTable(data.topPlans); } catch(e) { console.error('[PLAN] renderPlanCompareTable 오류:', e); }
+  try { selectPlan(0); } catch(e) { console.error('[PLAN] selectPlan 오류:', e); }
+
+  console.log('[PLAN] 렌더링 완료, plan-result hidden:', resultEl.classList.contains('hidden'));
 }
 
 // ── 플랜 선택 ─────────────────────────────────────────

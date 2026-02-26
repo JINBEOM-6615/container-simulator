@@ -21,6 +21,22 @@ router.post('/', (req, res) => {
   }
 
   try {
+    // runId가 없거나 runs 테이블에 없으면 자동 생성
+    let effectiveRunId = runId;
+    if (!effectiveRunId) {
+      effectiveRunId = uuidv4();
+    }
+    const existingRun = db.prepare('SELECT id FROM runs WHERE id = ?').get(effectiveRunId);
+    if (!existingRun) {
+      const totalCBMEst = items.reduce((s, it) => {
+        const cbm = (it.wMm || 0) * (it.dMm || 0) * (it.hMm || 0) / 1e9;
+        return s + cbm * (it.qty || 1);
+      }, 0);
+      const totalWeightEst = items.reduce((s, it) => s + (it.weightKg || 0) * (it.qty || 1), 0);
+      db.prepare(`INSERT INTO runs (id, items_json, total_cbm, total_weight) VALUES (?, ?, ?, ?)`)
+        .run(effectiveRunId, JSON.stringify(items), Math.round(totalCBMEst * 100) / 100, Math.round(totalWeightEst * 10) / 10);
+    }
+
     // 플래너 실행
     const plannerResult = runPlanner(items);
     const { topPlans, allPlans, totalCBM, totalWeight } = plannerResult;
@@ -42,7 +58,7 @@ router.post('/', (req, res) => {
          stability, cog_json, front_ratio, placements_json, warnings_json, instructions_json)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
         planId,
-        runId || null,
+        effectiveRunId,
         plan.rank,
         plan.containerType,
         plan.containerQty,
